@@ -15,9 +15,10 @@ class Task(Base):
 
     description = Column(String(500), nullable=True)
 
-    status = Column(String(50), default="pending")
+    status = Column(String(50), default="pending", index=True)
 
     created_at = Column(
         DateTime(timezone=True),
-        server_default=func.now()
+        server_default=func.now(),
+        index=True
     )

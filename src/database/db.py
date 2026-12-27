@@ -30,4 +30,14 @@ async def get_db():
 async def create_tables():
 
     async with engine.begin() as connection:
+
         await connection.run_sync(Base.metadata.create_all)
+
+        # Create indexes for existing tables
+        await connection.run_sync(
+            lambda sync_connection: [
+                index.create(sync_connection, checkfirst=True)
+                for table in Base.metadata.tables.values()
+                for index in table.indexes
+            ]
+        )
