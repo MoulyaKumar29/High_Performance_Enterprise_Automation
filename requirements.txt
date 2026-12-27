@@ -1,0 +1,15 @@
+
+fastapi
+uvicorn[standard]
+sqlalchemy
+aiosqlite
+redis
+aiohttp
+httpx
+psutil
+pydantic-settings
+apscheduler
+pytest
+pytest-asyncio
+pytest-cov
+locust
