@@ -69,3 +69,19 @@ def test_invalid_ttl():
 
     with pytest.raises(ValueError):
         cache.set("name", "Moulya", ttl=0)
+
+def test_cache_statistics():
+
+    cache = MemoryCache()
+
+    cache.set("name", "Moulya")
+
+    cache.get("name")
+    cache.get("unknown")
+
+    stats = cache.get_stats()
+
+    assert stats["cache_hits"] == 1
+    assert stats["cache_misses"] == 1
+    assert stats["cache_expirations"] == 0
+    assert stats["hit_rate"] == 50.0
