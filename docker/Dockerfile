@@ -9,8 +9,8 @@ ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 
 # Create non-root application user
-RUN groupadd --system app \
-    && useradd --system --gid app --home-dir /app app \
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /app/data /app/logs \
     && chown -R app:app /app
 
