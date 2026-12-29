@@ -12,9 +12,11 @@ permissions:
 
 jobs:
 
+  # JOB 1: Run Python Tests
   test:
     name: Run Python Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Repository
@@ -36,10 +38,13 @@ jobs:
         run: |
           python -m pytest --cov=src --cov-report=term-missing
 
+
+  # JOB 2: Build and Publish Docker Image
   docker:
     name: Build and Publish Docker Image
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     permissions:
       contents: read
@@ -70,3 +75,76 @@ jobs:
             ghcr.io/moulyakumar29/high-performance-enterprise-automation:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+
+  # JOB 3: Kubernetes Deployment and Testing
+  kubernetes:
+    name: Deploy and Test Kubernetes
+    needs: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Create Kubernetes Cluster
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: automation-ci
+          wait: 180s
+
+      - name: Install Persistent Storage
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.39/deploy/local-path-storage.yaml
+
+          kubectl rollout status deployment/local-path-provisioner -n local-path-storage --timeout=180s
+
+          kubectl patch storageclass local-path -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+
+      - name: Deploy Application
+        run: |
+          kubectl apply -k kubernetes
+
+      - name: Wait for Deployments
+        run: |
+          kubectl rollout status deployment/redis --timeout=240s
+          kubectl rollout status deployment/automation-api --timeout=240s
+
+      - name: Verify Persistent Storage
+        run: |
+          kubectl get pvc
+
+          test "$(kubectl get pvc automation-data -o jsonpath='{.status.phase}')" = "Bound"
+
+          test "$(kubectl get pvc redis-data -o jsonpath='{.status.phase}')" = "Bound"
+
+          echo "Persistent storage verification successful!"
+
+      - name: Test API Health
+        run: |
+          kubectl port-forward service/automation-api 18000:8000 > /tmp/api-port-forward.log 2>&1 &
+
+          PORT_FORWARD_PID=$!
+
+          trap 'kill $PORT_FORWARD_PID 2>/dev/null || true' EXIT
+
+          for attempt in {1..30}; do
+
+            if curl --fail --silent http://127.0.0.1:18000/health; then
+              echo "API health check successful!"
+              exit 0
+            fi
+
+            sleep 2
+
+          done
+
+          cat /tmp/api-port-forward.log
+          exit 1
+
+      - name: Display Kubernetes Resources
+        if: always()
+        run: |
+          kubectl get nodes
+          kubectl get pods,pvc,services
